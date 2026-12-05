@@ -1,12 +1,12 @@
-# kculauncherpc
+# kcuairound
 
-KCU Launcher PC 功能环节文档。
+KCU Launcher PC 的文档、演示与进度脚本仓。程序源码、构建配置、国际化资源、图标与守卫脚本保留在主仓。
 
-| 文件 | 内容 |
+| 目录 | 内容 |
 | --- | --- |
-| `round-093-feature-locations.txt` | 功能位置清单：模块、设置项、演示分组的当前落点 |
-| `round-094-feature-regrouping.txt` | 功能归类与归位表：20 个功能域、37 个功能项，下载域按 12 步环节逐值展开 |
-| `round-095-coverage-gaps.txt` | 归类覆盖度核对表：11 / 12 号原文逐条对表与缺口清单 |
-| `round-096-behavior-chains.txt` | 用户可见行为链路全集：348 条 L 逐值摊平与归位方案骨架 |
+| `kculauncherpc/` | 功能环节文档（位置清单、归类归位表、覆盖度核对、行为链路全集） |
+| `docs/` | 决策、验证、记录、调研、设计、规则、规格与许可证文本 |
+| `demos/` | 运行逻辑演示 HTML 与 UI 预览图 |
+| `scripts/` | 生成文档与演示的进度脚本 |
 
-文档为只读实扫生成，归位方案与规则均标「待拍板，未执行」。内容随 KCU Launcher 主仓库，许可证见 `LICENSE`。
+文件按主仓原相对路径平铺，内容逐字一致。许可证见 `LICENSE`。
