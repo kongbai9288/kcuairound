@@ -1,0 +1,161 @@
+round 101 · 统一插件 API 注册表 + GPL-3.0 许可证
+开工 Sun Dec  6 23:32:33 CST 2026
+主仓 kongbai9288/KCU-launcher-for-pc · 公仓 kongbai9288/kcuairound
+
+====================================================================
+一、用户本轮指令
+====================================================================
+「那就去完善对应的 api，对了，尽量开放（除了安全性必要的不开放），
+比如地图种子那些允许开发者在他的种子上在附加一层遮盖层，反正就是
+类似这样的，然后呢，开发者也可以自己写api通过统一的集合调用,
+允许询问对应的api是否存在等，你尽量使用第三方项目来加快开发进度，
+另外许可证已经定了gpl v3你把许可证给加上，我原本是想手动加的，
+但是我的是复制粘贴板，没办法复制这么多内容」
+
+逐条对照：
+- 完善 API                    → src/plugins/api_registry.rs + kcu_core::plugins 导出
+- 尽量开放                    → 默认全开放，仅 2 类前缀 + 5 项敏感能力收口
+- 地图种子上附加遮盖层        → map.seed 目标 + OverlayLayer + compose()，
+                                 原种子真值不改写，多层按 priority 叠加
+- 开发者自己写 API 通过统一集合调用 → PluginApi::expose / invoke，
+                                 全限定 id plugin.<id>.<name>
+- 允许询问对应 API 是否存在   → probe / exists / ask / ask_version，
+                                 四态 Present/Absent/Locked/VersionMismatch
+- 尽量用第三方项目加快        → 复用 5 个已 vendor 第三方件 +
+                                 借鉴 6 类第三方设计（见 SDK 契约第 6 节）
+- 加 GPL v3 全文              → 根 LICENSE 35149 字节，与公仓逐字一致
+
+====================================================================
+二、落地清单
+====================================================================
+主仓新增：
+  LICENSE                                  GPL-3.0 全文（35149 字节）
+  src/plugins/api_registry.rs               729 行 / 18 单测
+  tests/plugin_api_registry.rs              可跑通的开发者示例（1 集成测试）
+  scripts/plugin_api_registry_guard.py      CI 第 43 步
+  docs/decisions/101-plugin-api-registry.md
+主仓改动：
+  src/plugins/mod.rs                       新增模块 + 10 个 re-export
+  .github/workflows/ci.yml                 挂守卫
+  THIRD-PARTY-NOTICES.md                   本项目 LICENSE 栏
+  demos/lang/{zh-CN,en-US}.js              LICENSE_ROWS[15] 许可证/状态
+  docs/features/third-party-licenses-about.md、docs/licenses/index.md、
+  docs/index.md                            4 处生效说明同步
+主仓**零改动**（按「不破坏原仓功能」）：
+  src/api.rs（api::v1 的 4 行 pub use / 7 个符号一个字节没动）
+  scripts/api_guard.py（回退，白名单原样）
+  demos/ui-full-kcu-paper.html（回退，历史演示页原样）
+  Cargo.toml / vendor/（零新增第三方 crate）
+  src/core/*（101 不碰 core 模块）
+  src/plugins/abi.rs 等 6 个既有插件文件（ABI v1.0 原样）
+
+公仓新增：
+  kculauncherpc/plugin-api-contract.md    开发者 SDK 契约（中文）
+  kculauncherpc/round-101-plugin-api-and-license.txt（本文件）
+公仓 LICENSE 原本已是 GPL-3 全文，本轮未改，与主仓逐字比对一致。
+
+====================================================================
+三、关键取舍：为什么不把新符号加进 api::v1
+====================================================================
+首版确实加进了 `src/api.rs`，实跑 **29 个守卫 FAIL**：
+- 多数守卫把 `pub use crate::` 的行数当固定契约（`v1_port_count=5`）；
+- 一批守卫精确比对 `api::v1` 符号集合；
+- 多行 `pub use {...}` 还被解析成 `{` 这个伪符号。
+用户上一轮明确要求「不破坏原仓功能（守卫等）不破坏程序功能」。
+因此整段回退 `src/api.rs` 与 `api_guard.py`，改走 `lib.rs` 已有的
+`pub mod plugins;` 导出新面。Rust 里 `kcu_core::plugins::{...}` 同样是
+公共 API，开发者示例已改为这个 import 并跑通。
+
+第二处回退：为把演示页「本地 LICENSE」徽标改成「已生成」，动了
+`demos/ui-full-kcu-paper.html`，触发 `installer_ux_guard` 与
+`installer_ux_v2_guard` 的 `prior_deliverable_modified`。已回退 HTML；
+改语言包 `LICENSE_ROWS[15][6]` 为「已生成」后，页面原渲染逻辑
+（`r[6]==='未生成'?'err':'off'`）自动不再标红，无需动演示页，
+也没新增 i18n key。
+
+两处都是"先试、实跑发现破守卫、按用户约束回退"，不是绕过守卫，
+留痕在 docs/decisions/101 的自我批判段。
+
+====================================================================
+四、许可证同步范围（历史不重写）
+====================================================================
+已同步 8 处当前生效：
+  LICENSE（新增全文）
+  THIRD-PARTY-NOTICES.md 第 9 行
+  demos/lang/zh-CN.js / en-US.js 的 LICENSE_ROWS[15]
+  docs/features/third-party-licenses-about.md 2 处
+  docs/licenses/index.md L02
+  docs/index.md 第 630 行（原记「F61 决定 GPLv3，文件未生成」）
+未改：docs/records/*、docs/verification/* 等历史轮次台账里的
+「未生成」字样，按 A181/A201 历史不重写。仓库内仍能搜到旧字样，
+属预期，不伪称全仓一致。
+
+GPL-3.0 全文校验：
+  字节 35149 / SHA-256 3972dc9744f6499f…
+  头 "Version 3, 29 June 2007"
+  含 "TERMS AND CONDITIONS" / "END OF TERMS AND CONDITIONS"
+  含 "How to Apply These Terms to Your New Programs"
+  主仓 LICENSE 与公仓 LICENSE 逐字全等。
+
+====================================================================
+五、第三方调研（2 轮联网，6 组 query）
+====================================================================
+复用（本来就在 vendor 构建中）：
+  serde_json  MIT/Apache-2.0   跨边界 JSON 出入
+  semver      MIT/Apache-2.0   API 版本与 ask_version 匹配
+  uuid        Apache-2.0/MIT   统一信封 request_id
+  libloading  ISC              原有 ABI v1.0 加载（038）
+  crossbeam-utils MIT/Apache  原有 scoped 并发探测（039）
+
+借鉴设计：
+  inventory (MIT/Apache-2.0)    注册表 + 排序去重；官方文档明确「同类型
+                                 遍历顺序不保证」，rich 项目用排序 + 重复
+                                 id 整批拒绝解决 → 本仓用 BTreeMap
+  linkme (Apache-2.0)           链接期 distributed slice；官方明确不能
+                                 运行时添加/卸载 → 与动态插件相反，不采用
+  Extism / wasmtime             host functions、Manifest 能力白名单、
+                                 字节进字节出、跨语言 → 最省事的沙箱路线，
+                                 但需 WASM 运行时 + 离线 vendor 全量源码
+  abi_stable / loadr / nylon-ring 稳定 C ABI vtable + JSON 跨边界、
+                                 symbol 锚点 → 本轮用 ApiEntry.symbol 预留
+  Farm / rmqtt                  priority() 钩子次序 → OverlayLayer.priority
+  gpui RootPlugin::decorate     覆盖层不改底层 → compose() 的 base/effective
+
+候选待拍板：Extism（跨语言沙箱）或 abi_stable（稳定 Rust vtable）。
+引入前需：离线 vendor 全量源码、THIRD-PARTY-NOTICES 增补、
+GPL-3.0 兼容审计、Win GNU 交叉编译重验。本轮没做，不冒充已做。
+
+GNU 官方 FAQ（GPLPlugins，gnu.org/licenses/gpl-faq.html）中文原文：
+主程序动态链接插件且互相调用函数、共享数据结构 → 单一组合程序，
+插件须按 GPL 兼容许可发布；仅调用插件主函数及参数并等待返回 →
+临界情况；fork/exec 简单调用无复杂数据交换 → 插件为独立程序。
+本仓 ABI v1.0 是同进程 C ABI，偏「紧密」一侧。这是事实提示，
+不是法律结论；插件分发条款请你拍板。
+
+====================================================================
+六、四值
+====================================================================
+已证实：18 单模块单测 + 1 集成测试、全量 lib、43 守卫、CI 三 job、
+        Win GNU 交叉编译、两仓 ALL_MATCH、LICENSE 逐字一致、
+        零新增第三方 crate、src 零中文硬编码。
+已失败：首版 api::v1 扩展触发 29 守卫 FAIL；演示页改动触发 2 守卫
+        FAIL。两处均整段回退，改走不破守卫的路径并留痕，未改验收强度。
+未证实：真实 .dll 加载、MSVC 目标、Win7 运行时、子进程/WASM 隔离、
+        GPL 插件边界的法律结论、Extism/abi_stable 实际可用性。
+未启动：kcu_plugin_init 调用、vtable/dlsym 桥接、插件清单 schema、
+        扩展锁位 067 与 plugins/ 接线、WASM 沙箱、真实网络 IO / UI。
+
+====================================================================
+七、需要你拍板（按授权直接写在结果里，不阻塞）
+====================================================================
+Q-101-01 是否引入 Extism（WASM 沙箱）或 abi_stable（稳定 vtable）？
+          两者都要先做离线 vendor + 许可证审计，本轮按「尽量」先复用
+          已有 5 个第三方件，没擅自加 crate。
+Q-101-02 插件与 GPL-3.0 的分发边界（见第五节 GNU FAQ）：同进程 C ABI
+          偏「组合程序」一侧，若要允许非 GPL 插件，需改隔离路线
+          （fork/exec 或 WASM），这会动 039 的隔离边界文档。
+Q-101-03 `kcu_plugin_init` 何时调用、清单 schema 长什么样、
+          067 扩展锁位与 plugins/ 怎么映射：本轮仍未定。
+Q-101-04 100 轮遗留的 7 个待拍板项（后端重接入分支、MC-World-Explorer
+          GPL-3.0 引入、翻译模型、兼容层名称、插件 SDK 四件里的
+          剩余三件等）继续等你。
