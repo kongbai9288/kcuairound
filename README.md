@@ -9,4 +9,4 @@ KCU Launcher PC 的文档、演示与进度脚本仓。程序源码、构建配�
 | `demos/` | 运行逻辑演示 HTML 与 UI 预览图 |
 | `scripts/` | 生成文档与演示的进度脚本 |
 
-文件按主仓原相对路径平铺，内容逐字一致。许可证见 `LICENSE`。
+文件按主仓原相对路径平铺，内容逐字一致。`docs/README-main-repo.md` 为主仓 README 的存档副本。许可证见 `LICENSE`。
