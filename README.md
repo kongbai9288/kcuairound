@@ -10,3 +10,4 @@ KCU Launcher PC 的文档、演示与进度脚本仓。程序源码、构建配�
 | `scripts/` | 生成文档与演示的进度脚本 |
 
 文件按主仓原相对路径平铺，内容逐字一致。`docs/README-main-repo.md` 为主仓 README 的存档副本。许可证见 `LICENSE`。
+`kculauncherpc/1.txt` 为输入文档逐字副本；`kculauncherpc/round-100-mod-download.txt` 为第 34 条交付记录。

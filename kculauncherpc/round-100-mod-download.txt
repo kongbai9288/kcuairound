@@ -1,0 +1,245 @@
+round 100 · 第 34 条（模组下载页）数据层交付记录
+开工 Sun Dec  6 14:59:16 CST 2026
+主仓 kongbai9288/KCU-launcher-for-pc · 公仓 kongbai9288/kcuairound
+
+====================================================================
+一、输入与口径
+====================================================================
+1.txt 由平台以 user_doc 形式给出，解析服务提示失败；本地 /data/inputs/1.txt
+可读，已逐行读全文 84 行。本记录按全文核对，不按口述摘要。
+
+用户当轮指令：现在只需要做 34，有关 34 的内容可以一起做；后面若再发
+更完全的一档，再按新档考虑。自定义项指顶部分类/搜索等旁边的小设置图标
+单独打开，用户未逐项写出，授权借鉴别的启动器自行处理；允许联网搜索。
+进程类文档放公仓。
+
+据此：
+- 1–33 条（智能储存提醒、键位迁移、安全模式、语音识别、.kmcf 格式、
+  开发者模式、Steam 启动、密码箱等）本轮一律不动，不是遗漏。
+- 第 34 条主体 = 1.txt 第 55 行。
+- 第 56–76 行是 34 的延续段（智能聚合 / 历史速览 / 回到上一次 / 分类
+  标签 / 快速下载 / 赞助 / 第三方不可分发引导 / 翻译 / 中文反查 / 热门
+  模组 / 复用首次请求与增量展示 / 疑似分散 / 依赖逐层 / 收藏 / 速览卡片 /
+  下载线 / 作者与双平台下载量 / 排序 / 历史版本与兼容层），属「有关 34」，
+  一并落地数据层。
+- 顶栏小设置图标单独打开 = 固定筛选栏 + 独立设置面板，按用户授权借鉴
+  HMCL / PCL2 / Prism / XMCL 补齐 26 个可配置项。
+
+====================================================================
+二、34 条主体逐字对照
+====================================================================
+原文（第 55 行）：
+「下载功能，如果说用户选定对应的加载器，但是用户没有在选中的模组或者
+是其他的内容版本情况下安装对应的加载器那么就会在第1条显示安装对应的
+加载器[如果是farbic下面还会跟上一个api]，cleanroom支持直接下载和折中
+下载办法」
+
+落地：
+- first_row_plan(loader, loader_installed, content_version_installed)
+  仅在选了加载器、实例未装该加载器、且未通过选中内容版本顺带安装时，
+  才在首条给「安装加载器」行。
+- Fabric 在该行下方紧跟 Fabric API 行；Forge / Quilt / NeoForge /
+  LiteLoader 不跟 API 行。
+- CleanRoom 三种方法：direct（installer jar 直接装）+ mmc_instance
+  （MMC 实例包导入）+ relauncher（Relauncher 折中）。官方中文安装页
+  明确「基于 MultiMC 的启动器用实例包，其他启动器用 installer jar」；
+  Relauncher 为官方给出的另一条折中路径。原文只写「直接下载和折中
+  下载办法」两类，折中办法具体形态未指名，这里按官方两条路径展开，
+  记为默认展开、待用户确认。
+
+====================================================================
+三、延续段逐行映射（1.txt 行号 → 代码）
+====================================================================
+ 56 智能聚合(beta)调用模型       MODEL_HOOKS=[aggregate,translate]、
+                                  model_hook_state 恒返回 pending_model
+ 57 历史速览(长度/停留时间)      glance_rank / glance_order，双入参有界
+ 58 回到上一次(可关)             should_show_back_to_last 三条件触发、
+                                  设置键 back_to_last
+ 59 分类标签按平台各自标签       category_scope，单选平台只给该平台标签
+ 60 快速下载不干涉预览           quick_download_platform +
+                                  QUICK_DOWNLOAD_KEEPS_PREVIEW
+ 61 赞助条                       sponsor_visible / sponsor / sponsor_on_present
+ 62 第三方不可分发引导           RestrictedState 六态状态机：下载完毕提示 →
+                                  选定后浏览器打开 → 显示打开模组文件夹 →
+                                  返回时核验 → 未齐则重试提示
+ 63 翻译动效                     TranslatePhase 四相：英文优先 / 骨架占位 /
+                                  汉字回弹 / 快速滚动直接显示；上一行未显示
+                                  则下一行不用动效；手动开模组页切任务到 mod
+ 64 光影材质整合包世界           CONTENT_KINDS 六种
+ 65 中文反查表(不自己维护)       cn_lookup 接口 + CN_TABLE_HINT 指向 HMCL
+                                  addon/mod.csv；数据表不内置
+ 66 热门模组首条 + [热门]        hot_rows / ordered_first_screen，热门行排在
+                                  加载器行之后、普通条目之前；[热门] 真括号
+                                  存语言包 t.0660，src 只存 ASCII key
+ 67 复用首次请求 / 2→20 增量     cache_ids + reveal_plan：空页每次 2 条，
+                                  20 条存满后按 20 条批次
+ 68 疑似模组分散                 disperse_suspects，可分散跨度 <3 倍时不分散
+ 69 依赖逐层 / 50 与 100 /       dependency_layers BFS 去重分批；CF_PAGE_MAX
+    两次搜索结果完全一样         =50、MR_PAGE_MAX=100；next_page 对中途改
+                                  filter/sort 强制从 index 0 重建、拒绝
+                                  index 不推进、CF index+size>10000 拒
+ 70 收藏 / 文件夹创建重命名      Favorites，右下小爱心与详情页收藏共用状态
+ 71 速览卡片                     card_view：双平台下载量分开(可合并)、图标
+                                  不限制格式、曾下载对勾在收藏左侧、简介
+                                  渐进隐藏、加载器字段>2 渐进隐藏、快速
+                                  滚动时不滚动字段
+ 72 下载方式 / 不确定进度线      SOURCES=[official,bmclapi,custom]；
+                                  line_on_start  indeterminate=true，
+                                  line_on_complete 线消失并置曾下载标记
+ 74 作者 / 双平台 / 默认 MR /   DETAIL_FIELDS 含 author；downloads_view
+    地区提示 / 大陆镜像          默认 modrinth、可切 curseforge；
+                                  t.0661 为「请注意curseforge官方的链接
+                                  有可能在你所在的地区或国家不可用」逐字；
+                                  mirror_cn 策略位，不写端点
+ 75 字母/倒序/热度排序           SORT_MODES=[alpha,alpha_desc,hot]
+ 76 历史版本 / 不选 MC 版本     set_mc_version("") 合法；
+    兼容层看另一加载器内容       cross_loader_visible
+
+顶栏自定义（用户口述补充）：TOOLBAR_FIELDS 6 项固定不随滚动移走；
+小齿轮单独开 panel_open；SETTINGS_KEYS 26 项，用户未写到的按
+HMCL / PCL2 / Prism / XMCL / 官方分页文档补：每页条数、骨架屏、
+回顶部、精选置顶、预取阈值、快速下载不打断预览、赞助呈现、
+分类作用域、详情作者、悬停滚动速度上限、依赖深度、兼容层、
+第三方引导、地区提示、国内镜像、首次结果复用、中文反查等。
+
+====================================================================
+四、首轮漏做、读完 1.txt 后补齐的 4 项
+====================================================================
+E390 热门模组首条排序（66 行）：首版只有加载器行，没有热门行。
+E391 翻译动效状态机（63 行）：首版只有 pending_model 占位。
+E392 历史速览排序依据（57 行）：首版只有 history_glance 开关。
+E393 回到上一次触发条件（58 行）：首版只有 back_to_last 开关。
+四项均补实现 + 单测 + 守卫锚点，未改验收强度。
+
+====================================================================
+五、联网调研证据（本轮 5 轮检索，均为公开一手/官方优先）
+====================================================================
+1. CurseForge 官方分页文档 docs.curseforge.com
+   /docs/game-integration/unreal/browsing-and-discovery：
+   「Do not change the filter between pages」、index 是 offset、
+   「Stop if ... the computed next index does not advance」、
+   index+pageSize 与 totalCount 比较决定是否还有下一页。
+   → 这是 69 行「两次搜索结果完全是一个结果」的成因：index 未推进
+     或中途改 filter/sort。
+2. CurseForge 官方支持中心 9000207877 Project Distribution Toggle：
+   作者关闭后第三方 API 不再提供项目与文件；打开时第三方下载不计入
+   作者下载量与奖励。→ 62 行引导的合规性依据，不绕过作者设置。
+3. CurseForge 搜索参数（Eranio / @xmcl / minimusubi 文档）：
+   pageSize 默认/最大 50、index 为 0 基 offset、index+pageSize<=10000、
+   modLoaderType 需配合 gameVersion。
+4. Modrinth 官方 docs.modrinth.com/api/operations/searchprojects：
+   limit 0..100、offset、index=relevance/downloads/follows/newest/updated、
+   facets 语法、project_type / categories / versions / license /
+   donation_urls / dependencies 等字段。
+5. HMCL-dev/HMCL（GPL-3.0）树内真实路径：
+   HMCL/src/main/resources/assets/addon/mod.csv 与 modpack.csv，
+   替代旧 mod_data.txt，含 modrinthId 列。→ 65 行反查表来源已定位，
+   数据文件不内置、许可证边界另行拍板。
+6. HMCL 官方下载文档 docs.hmcl.net/launcher/auto-installing.html：
+   搜索框支持中英文、可切换下载源、前置模组提示、安装到当前实例。
+   HMCL 官方 issue #528：明确「不提供插件接口」，架构仍在变化。
+7. HMCL DownloadPage / VersionPage 结构（DeepWiki 摘要）：
+   下载页按 Game / Modpack / Mods / ResourcePack / Shader / World 分类；
+   版本页用 TabHeader 切 ModListPage / WorldListPage 等。
+8. PCL2 更新日志（v2.2.9 等）：搜索翻页、Modrinth 支持、
+   中文名数据库、Forge/Fabric 筛选、版本重复显示文件名、
+   初次下载自动选兼容版本。→ 顶栏自定义项借鉴来源。
+9. Prism Launcher：未安装模组筛选、按来源分栏、Modrinth/CurseForge
+   双提供者；CurseForge 数字分类 ID 与 Modrinth 字符串标签不同构
+   → 59 行「按两大平台自己的标签」不成立合并。
+10. XMCL 故障排查：CurseForge 第三方下载限制的处理是失败任务旁给
+    浏览器下载链接；设置里 BMCLAPI / MCBBS 镜像与代理项。
+11. CleanroomMC 官方中文安装页：
+    基于 MultiMC 的启动器导入 Cleanroom-MMC-instance，其他启动器用
+    installer jar；Relauncher 为从 Forge 1.12.2 实例切换的折中方案。
+12. Sinytra/Connector（MIT）官方 README：
+    兼容层方向为在 NeoForge 上运行 Fabric 模组，需 Connector +
+    Forgified Fabric API + Launchpad；ForgifiedFabricAPI 为 Apache-2.0。
+    → 76 行「兼容层」名称与方向已核，代码里不写死名称，只留开关。
+13. CERNET 教育网联合镜像站 BMCLAPI 列表、HMCL
+    -Dhmcl.bmclapi.override 用法 → 72 行国内镜像加速为公开事实，
+    本轮只落策略位，不写端点。
+14. 其他启动器插件 manifest 公开参考（manifestVersion /
+    launcherApiVersion / id / version / entrypoints / permissions /
+    activation_events）→ 用于回答插件底层现状，本轮不改插件代码。
+15. GPL-3.0 边界公开资料：分发衍生作品需同许可证与源码披露，
+    内部使用不触发。→ MC-World-Explorer 与中文反查表引入前需拍板。
+
+====================================================================
+六、插件底层现状（用户当轮提问，如实回答）
+====================================================================
+已有：
+- ABI 契约 v1.0（src/plugins/abi.rs）：
+  kcu_plugin_abi_major() -> u32 / kcu_plugin_abi_minor() -> u32 必需，
+  kcu_plugin_init() -> i32 可选，符号名 NUL 结尾，C ABI。
+- libloading 加载、major 优先拒绝、minor 大于宿主拒绝、批量失败回滚、
+  倒序 Library::close()、scoped 并发探测。
+- 闸门链：验签(036) → 身份哈希/升级同意(037) → ABI(038) → 故障恢复。
+- 扩展门禁 extension_gate.rs：5 锁位默认全锁、安装状态持久化、
+  点锁位复用 extension 弹窗、统一信封 request_id 配对 / target 白名单 /
+  pending 上限 16 / 防重放。
+- 插件图标 SVG 词法校验、设置页插件项、升级同意、故障弹窗。
+
+未完善（决定现在能否开发插件）：
+- 宿主不执行任何插件代码：kcu_plugin_init 只读取、从不调用。
+- 没有给插件用的宿主 API：对外 api::v1 仅 re-export 5 个内部类型，
+  无能力注册 / 事件订阅 / UI 挂载点。
+- 无 SDK：无头文件、示例工程、清单 schema、打包格式、安装目录约定。
+- 真实 .dll 加载、MSVC 目标、Win7 运行时未证实；同进程 C ABI 下
+  插件 panic 会 abort 整个进程，子进程 / 崩溃隔离未启动。
+- 067 扩展包锁位与 plugins/abi.rs 是两套独立代码，未接线。
+
+现在可写的只有导出三个 C 符号的动态库骨架（能过 check()，不会被调用）：
+  #[no_mangle] pub extern "C" fn kcu_plugin_abi_major() -> u32 { 1 }
+  #[no_mangle] pub extern "C" fn kcu_plugin_abi_minor() -> u32 { 0 }
+  #[no_mangle] pub extern "C" fn kcu_plugin_init() -> i32 { 0 }
+
+真要开发需先定四件：① 清单 schema ② 宿主调用面(回调注册)
+③ init 调用时机 ④ 扩展包↔插件映射与隔离路线。不代拍。
+
+====================================================================
+七、四值
+====================================================================
+已证实：1.txt 全文逐行核对；34 主体 + 延续段映射；漏做 4 项补齐；
+        mod_download.rs 48 单测；全量 lib；42 守卫；CI 三 job；
+        Win GNU 交叉编译；零新增第三方；src 零中文硬编码；
+        两档语言包结构一致；两仓 ALL_MATCH。
+已失败：E390–E393 首轮漏做；首跑夹具预期错 2 处、守卫锚点 3 处、
+        i18n 硬编码 2 处、feature_locations 模块未登记 1 处，
+        全部修实现/夹具/守卫并留痕，未改验收强度。
+未证实：真实 .dll 加载、MSVC 目标、Win7 运行时、子进程隔离、
+        模型聚合与翻译质量、CleanRoom 折中办法是否就是这两条。
+未启动：真实网络请求、UI 渲染、真实文件落盘、翻译模型接入、
+        1–33 条全部功能、插件 SDK。
+
+====================================================================
+八、需要用户拍板（按当轮授权直接写在结果里，不阻塞本轮）
+====================================================================
+Q-100-01 第 1 行「原有的那个仓库当中有一个分支用于重新接入」：
+          实扫账号 25 个仓库的全部分支，未见名称含「重新接入」的分支。
+          modmarket-backend 有 diag / docs/security-reports /
+          fix/auth-hardening / fix/ua-blocklist / main；-AI- 有
+          buildkit / main / serverkit。请指明仓库与分支名。
+Q-100-02 第 3 行 MC-World-Explorer（GPL-3.0）拟用于 NBT/图像解析：
+          主仓 LICENSE 未生成，GPL-3.0 引入方式与许可证兼容口径待定。
+Q-100-03 第 2 行「除基础下载/启动外全部安装时可选不安装」与现有
+          安装器 6 组件表冲突，本轮按「只做 34」未动。
+Q-100-04 第 63 行「内置一个我已经训练好的模型」尚未收到；
+          翻译/聚合模型接入前保持 pending_model。
+Q-100-05 第 76 行「兼容层我忘记叫什么名字了」：调研指向
+          Sinytra Connector（MIT，NeoForge 上跑 Fabric 模组），
+          请确认是否就是它，代码里暂只留开关不写死名称。
+Q-100-06 第 9 行 Windows 任务栏进度条、第 6 行极简拉起进程、
+          第 12/15 行文件 IO 延迟与后台常驻读取进程：均属 1–33 条，
+          本轮未动，待后续轮次。
+Q-100-07 插件 SDK 四件（见第六节）：回「按最小契约补 SDK」则按
+          默认值落可编译骨架，不代拍架构。
+
+====================================================================
+九、不做清单（避免误读为已做）
+====================================================================
+1–33 条全部；.kmcf 格式；Steam 启动；密码箱；语音识别；
+安全模式 JVM 隔离；mca 家位置分析；2FA；自动回窗；
+粘滞键；开发者模式；离线 UUID 转化；整合包四平台安装；
+任务栏进度条；极简拉起进程；第三方下载库引入；
+真实网络 IO 与 UI 渲染；插件 init 执行。
