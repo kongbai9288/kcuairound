@@ -1,0 +1,190 @@
+round 102 · 插件运行时：跨插件通信 / 定向 / 私有注册表 / 黑名单 /
+窗口遮盖 / 多语言 / 宿主能力桥 / CLI / 翻译与排序模型
+开工 Sun Dec  6 23:32:33 CST 2026（承接 101 同一工作段）
+主仓 kongbai9288/KCU-launcher-for-pc · 公仓 kongbai9288/kcuairound
+
+====================================================================
+一、用户本轮指令（逐字要点）
+====================================================================
+「支持通过跨插件进行信息传输，支持插件定向到另一个插件，支持插件
+拥有自己的注册表，支持插件写黑名单，支持窗口遮盖，支持多语言化，
+支持插件调用咱们启动器已经有用的第三方的那些库例如uuID生成，
+支持使用cli。还有一些功能你也可以去想象，然后加入，还有个特殊的
+翻译与排序model这两个也是」
+
+用户另已澄清：消息里出现的两个解析失败链接、以及「工具调用停止」
+等提示，均为平台在发送内容时顺手携带的历史/系统内容，不是用户本轮
+发送的，也不是需求输入。本轮只按环境元信息登记（见第九节），
+没有据此推断意图、没有把链接当指令、未导入未改动。
+
+====================================================================
+二、落地清单
+====================================================================
+主仓新增（src/plugins/ 9 个模块）：
+  util.rs              公共小工具：id/locale 校验、保留前缀、code-only 审计行
+  bus.rs               跨插件消息：定向/广播/订阅/收件箱/黑名单/别名/
+                       配额/幂等发送/审计/卸载
+  own_registry.rs      插件私有注册表 + publish 共享只读视图
+  window_overlay.rs    窗口遮盖层：z-order / rect / opacity / click_through
+  i18n.rs              插件语言包 + 宿主包注入 + 5 级 fallback 链
+  host_bridge.rs       5 个宿主能力 + 逐插件授权
+  models.rs            翻译/排序模型槽位 + pending_model 兜底 + 优先级竞争
+  runtime.rs           PluginRuntime / PluginCtx 统一门面
+  cli.rs               20 条命令纯函数 dispatch
+主仓新增其他：
+  src/bin/kcu_pluginctl.rs      可执行 CLI 入口
+  tests/plugin_runtime.rs       两插件端到端集成测试（1 test）
+  scripts/plugin_runtime_guard.py  CI 第 44 步
+  docs/decisions/102-plugin-runtime.md
+主仓改动：
+  src/plugins/mod.rs             9 个模块声明 + re-export
+  .github/workflows/ci.yml       挂守卫
+主仓零改动（按「不破坏原仓功能」）：
+  src/api.rs（api::v1 的 4 行 pub use / 7 符号）
+  scripts/api_guard.py
+  demos/ui-full-kcu-paper.html
+  demos/lang/*.js、THIRD-PARTY-NOTICES.md、LICENSE
+  src/plugins/api_registry.rs（101 一个字节没动）
+  src/core/*、Cargo.toml、vendor/（零新增第三方 crate）
+
+公仓新增：
+  kculauncherpc/plugin-runtime-contract.md      开发者契约
+  kculauncherpc/round-102-plugin-runtime.txt   本文件
+  README.md 补两行索引
+
+====================================================================
+三、需求逐条对照
+====================================================================
+跨插件信息传输      → MessageBus.send / broadcast / subscribe / poll / drain
+插件定向到另一个插件 → send(to) + @alias 显式别名 + set_alias + reply 定向回信
+插件自己的注册表     → OwnRegistry 私有 set/get/keys/remove + publish 只读共享
+插件写黑名单         → deny/allow（双向）+ global_deny（宿主级）
+窗口遮盖             → WindowOverlayRegistry，与 101 的 map.seed 数据遮盖分开
+多语言化             → PluginI18n，插件包→en-US→宿主包→宿主 en-US→原 key
+调用已有第三方库     → host.uuid.v5 / semver.matches / json.canonical /
+                       hash.identity / time.unix，逐插件 grant
+CLI                  → kcu_pluginctl 20 命令，输出统一 JSON，坏输入退出码 2
+翻译与排序 model     → model.translate / model.rank 槽位；未接真模型时
+                       pending_model 兜底，绝不编造译文或打分
+「自己去想象加入」   → 事件订阅、配额、幂等发送、code-only 审计、
+                       依赖就绪检查、全量快照、生命周期 unload 收口
+
+====================================================================
+四、关键设计取舍
+====================================================================
+1) 所有跨插件流量走 PluginRuntime.invoke / MessageBus.send 单一入口，
+   统一施加黑名单、配额、审计；插件拿到的 PluginCtx 绑定自己的 id，
+   不能伪造 from。
+2) 模型槽位是「特殊的集合成员」：注册进 101 的 ApiRegistry 以便
+   probe/list-apis 可见，但调用走 ModelRegistry（可替换实现），普通
+   expose 不能占用 model.* / host.* 命名空间。
+3) 翻译兜底复用 100 轮 TranslatePhase 状态机，排序兜底复用 100 轮
+   disperse_suspects；pending_model 表示「没接你的模型」，不是失败。
+4) 别名语义：@name 是显式别名（未登记返回 UnknownAlias），不带 @ 的
+   名字一律当普通插件 id。首版曾把「有别名表的插件的短名」一律当别名，
+   实跑导致 broadcast 给短名插件失败，按「不破坏功能」改为宽松并按
+   @ 显式区分，见第七节留痕。
+5) 窗口遮盖只拦 core.locked.* / core.secure.*；host.main 是宿主主窗口，
+   正是插件要遮盖的对象，不能拦。
+6) 宿主能力桥复用 5 个已 vendor 的库，没引 Extism / wasmtime /
+   abi_stable：离线 vendor 要全量源码 + 许可证审计 + Win GNU 重验，
+   按「尽量复用已有第三方」先做能力开放，沙箱执行列为候选待拍板。
+
+====================================================================
+五、第三方调研（2 轮联网，6 组 query）
+====================================================================
+  Extism / uni-plugin-extism HostFnRegistry
+      能力由宿主注册、按调用方逐项检查 grant，不做 ad-hoc 判断
+  wasmnest bus 文档
+      私有 topic 命名空间与「按属主定向投递、他人无法伪投递」
+  Plugin Kit ServiceRegistry
+      一个槽位多实现竞争、最高 priority 胜出、落败者仍可列
+  OpenTUI 插件插槽系统
+      append / replace / single-winner 与 fallback 语义
+  Farm / rmqtt priority()
+      钩子次序 → 窗口 z 与模型 priority
+  gpui RootPlugin::decorate / GPUI Kit Overlays
+      覆盖层由根视图统一排序；透明/穿透/置顶是窗口策略而非脚本画布
+  hypaware LLP 0009 CLI Registry
+      核心拥有 dispatch 与 help，插件只注册命令，不互相注入选项
+  ek-core actor-over-bus
+      插件之间不直调，一切通信走总线，宿主只做登记簿
+
+GNU GPL-3.0 与插件边界沿用 101 记录的官方 FAQ 引用，本轮未改许可证。
+
+====================================================================
+六、验证
+====================================================================
+  cargo test --offline --lib                 936 passed / 0 failed
+  cargo test --offline --test plugin_runtime 1 passed
+  cargo test --offline --test plugin_api_registry (101) 1 passed
+  cargo build --offline（含 bin）             RC=0，零 warning
+  CLI 实跑：help / call-host host.uuid.v5 / model invoke model.translate 均输出预期 JSON
+  44 守卫（43 旧 + 1 新）                    0 FAIL
+  CI 三 job 静扫                            NO_CREDENTIAL / NO_EXPLANATORY / NO_HARDCODE
+  Win GNU 交叉编译                          待最终执行
+  两仓逐文件比对                            待推送后补验
+
+====================================================================
+七、已失败 / 返工留痕（不冒充一次过）
+====================================================================
+E410 首版给含 Envelope 的 3 个结构体 derive PartialEq/Eq，编译报
+      Envelope 既无 PartialEq 也无 Eq（101 的 CallResult 本就只 Debug+Clone）。
+      改为只 derive Debug+Clone。
+E411 window_overlay 初版用 util::is_withheld 拦窗口，误把 host.main
+      也拦掉（该函数含 host./model. 前缀），8 个测试连带失败。改为窗口
+      专用 reserved_window，只拦两个 core 家族。
+E412 CLI `own keys` 初版强制要求 key 参数，命令实际只给 owner，返回
+      usage 错误。改为 keys 分支单独解析。
+E413 别名的「短名严格模式」导致设了别名的插件无法 broadcast 给短名
+      订阅者，集成测试失败。改为 @ 显式别名 + 普通名宽松。
+E414 集成测试 unload 后 owner_count 断言写 1，实际只有 alpha 写过私有
+      键，应为 0；改断言。
+E415 别名断言批量替换时误改了另一处测试，2 次编译/测试失败后逐行修正。
+E416 3 个 unused import warning（MAX_ENTRIES×2、CallOutcome）清掉，
+      最终 cargo build 零 warning。
+以上全部修实现/夹具并留痕，未改验收强度、未删守卫、未动稳定面。
+
+====================================================================
+八、四值
+====================================================================
+已证实：9 模块 53 单测 + 2 集成测试、全量 lib、44 守卫、CLI 可执行、
+        零新增第三方 crate、零 warning、两仓文档齐备。
+已失败：E410–E416 七处返工，全修并留痕。
+未证实：真实 .dll 加载、MSVC 目标、Win7 运行时、WASM/子进程隔离、
+        GPL 插件边界的法律结论、Extism/abi_stable 实际可用性。
+未启动：kcu_plugin_init 调用、vtable/dlsym 桥接、插件清单 schema、
+        067 扩展锁位接线、真翻译/排序模型接入、WASM 沙箱、
+        安装时可选组件（1.txt 第 2 行）、任务栏进度条（第 9 行）。
+
+====================================================================
+九、平台携带链接的元信息（非用户输入）
+====================================================================
+以下仅为环境元信息备查：链接与工具停止提示由平台随消息携带，
+非用户发送、非需求输入，本轮未据此推断意图。
+KCU-Studios 组织：公开仓库 1 个，即 `.github`（组织配置仓，无插件
+代码），组织描述「KCU系列产品正式发部点」。
+kongbai9288/kongbai 中文名 zip：
+  `文件（html导出-没有添加进度条-没有细化配置）.zip`
+  1135530 字节，git blob sha df7e216236ee77607b7c521c378e7a65b2f36151，
+  9 个 HTML：引导安装页、安装/卸载成功失败等待页、安装时展示
+  AI 高度赋能页、插件高自定义页、文件飞鸟传书动画页。
+  与 1.txt 第 2 行「安装时可选不安装」、第 9 行「任务栏进度条」相关；
+  本轮需求是插件运行时，未导入、未改动，只登记元信息（平台携带，非用户指令）。
+  另注意该仓库还有 ai.zip（Minecraft 世界存档）、两个 apk、一个 jks、
+  pass.txt；本轮未取、未写入任何仓库。
+
+====================================================================
+十、需要你拍板（按授权直接写在结果里，不阻塞）
+====================================================================
+Q-102-01 真翻译模型 / 排序模型什么时候给？目前两槽位恒 pending_model，
+          插件注册实现即切 ready，调用方不用改。
+Q-102-02 是否引入 Extism（WASM 沙箱）或 abi_stable（稳定 vtable）？
+          要先做离线 vendor + 许可证审计 + Win GNU 重验。
+Q-102-03 插件与 GPL-3.0 分发边界（101 已列 GNU FAQ），同进程 C ABI
+          偏「组合程序」一侧；若允许非 GPL 插件需改隔离路线。
+Q-102-04 100 轮遗留 7 项 + 101 遗留 4 项继续等：
+          后端重接入分支、MC-World-Explorer GPL-3.0 引入、翻译模型、
+          兼容层名称、插件清单 schema / init 时机 / 锁位映射等。
+Q-102-05 安装时可选组件与任务栏进度条（1.txt 2/9 行）是否下一轮做？
+          那个 html 导出 zip 可作为界面基线，但本轮未动。
