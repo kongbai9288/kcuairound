@@ -1,0 +1,146 @@
+round 103 · 插件 API「先查再定」：包清单 / ABI 握手 / 模型契约草案
+承接 102 同一工作段
+主仓 kongbai9288/KCU-launcher-for-pc · 公仓 kongbai9288/kcuairound
+
+====================================================================
+一、用户本轮指令
+====================================================================
+「继续，你的思考能力有的时候有些不足，就比如插件设计的时候有些API的
+设计你都不知道怎么设计，这时候你可以看别人的仓库或者是直接联网搜索」
+
+即：继续推进；并给出方法论——插件 API 拿不准时先查成熟项目仓库 /
+联网搜索，再定设计，不要凭空拍。上一轮用户另已澄清：消息里的链接与
+「工具调用停止」提示均为平台携带的历史/系统内容，非用户发送、非需求
+输入；本轮继续按此处理，未据此推断意图。
+
+====================================================================
+二、落地清单
+====================================================================
+主仓新增：
+  src/plugins/manifest.rs          包清单 / ABI 描述符 / 模型契约 纯数据层
+  scripts/plugin_manifest_guard.py  CI 第 45 步
+  docs/decisions/103-api-reference-research.md
+主仓改动：
+  src/plugins/mod.rs               加 manifest 模块声明与 re-export
+  src/plugins/cli.rs               加 3 条草案命令 + 1 单测
+  .github/workflows/ci.yml         挂守卫
+主仓零改动（按「不破坏原仓功能」）：
+  api::v1 四行 pub use、scripts/api_guard.py
+  src/plugins/api_registry.rs（101 原样）
+  102 九个模块的行为、src/bin/kcu_pluginctl.rs
+  demos/ui-full-kcu-paper.html、demos/lang/*.js
+  THIRD-PARTY-NOTICES.md、LICENSE、Cargo.toml、vendor/（零新增 crate）
+
+公仓新增：
+  kculauncherpc/plugin-api-design-references.md  开发者向调研对照 + 草案契约
+  kculauncherpc/round-103-api-reference.txt      本文件
+  README.md 补两行索引
+
+====================================================================
+三、调研执行（先查再定，不凭空拍）
+====================================================================
+2 轮 web_search，共 12 组 query，覆盖：
+  1 Extism Manifest / host functions / 能力清单
+  2 wasmtime component model / WIT world 版本化
+  3 VS Code extension manifest contributes / activationEvents
+  4 abi_stable StableAbi / sabi_trait / prefix types
+  5 插件生命周期 init/activate/deactivate/unload（Obsidian / Tauri）
+  6 语言模型 provider / translate / rerank API 契约
+  7 Hypaware LLP 0005 声明式 contributes / Authoring
+  8 ek-core 服务目录 / deps 排序提示
+  9 wasmnest 私有 topic / id 校验 / api_registry
+ 10 DeepL / LibreTranslate 翻译字段
+ 11 Arcade plugin.json / schemaVersion / componentSha256
+ 12 DLL ABI cbSize / serde 校验惯例
+
+原文精读（web_fetch 成功）：
+  Extism 官方 Manifest 概念页、VS Code 官方 extension-manifest、
+  abi_stable 0.10 prefix_types、LibreTranslate translate 接口页。
+原文精读失败并降级：
+  Extism 仓库 runtime/src/manifest.rs 的 raw 链接 → 改官方概念页 +
+  JS/.NET SDK 字段表；
+  Cohere v2/reference/rerank 两次被安全策略挡下 → 改 v2 文档检索摘要 +
+  Vercel AI Gateway 的 rerank() 调用示例交叉核对。
+  **没有把「搜到摘要」写成「读过源码」**，降级来源在两份文档里都标了。
+
+====================================================================
+四、六类 API：参考 → 草案
+====================================================================
+A 包清单        Extism / VS Code / Arcade / wasmnest
+                → parse_manifest(raw) -> Result<PluginManifest, ManifestReject>
+                schemaVersion/apiVersion 字符串必须 "1"；id 反向域名；
+                dirBinding == id；componentSha256；grants ⊆ capabilities
+B 声明式贡献点  Hypaware 0005（可选增量，不替换 102 命令式 expose）
+                → Contribution { kind, name, summary }
+C 原生 ABI      GetDescriptor(host_abi) / cbSize / abi_stable prefix
+                → negotiate(host_abi, &AbiDescriptor) -> Negotiation
+                struct_size 判 v1/v2；版本不匹配或过小直接拒绝；不加载
+D 能力授权      Arcade「声明 ≠ 授权」+ Extism 白名单
+                → ALLOWED_CAPABILITIES + GrantEscalation；每次调用复查沿用 102
+E 翻译模型      DeepL / LibreTranslate
+                → TranslateRequest(texts/source/target/format/alternatives/context)
+                pending 保持请求顺序、text 为 null、不编造译文
+F 排序模型      Cohere Rerank v2
+                → RankRequest(query/documents/top_n/max_tokens_per_doc/model)
+                results 按重排顺序、index 指提交下标、pending 分数为 null
+
+与 102 的兼容映射（草案，未接线）：
+  pending_translate → 将来委托 models::fallback_translate + TranslatePhase
+  pending_rank      → 将来委托 models::fallback_rank + disperse_suspects
+  capabilities      → 将来接 HostBridge::grant + 每次 call 复查
+  contributes       → 将来接 ApiRegistry::register / CLI dispatch
+  AbiDescriptor     → 将来接 libloading + kcu_plugin_init（当前不加载）
+
+====================================================================
+五、验证
+====================================================================
+  cargo test --offline --lib       946 passed / 0 failed（102 为 936）
+  cargo test --offline（含集成）  待最终执行
+  cargo build --offline            待最终执行（含 bin）
+  CLI 实跑：manifest validate / abi negotiate / contract translate|rank 通过
+  45 守卫（43 旧 + 102 + 103）    待最终汇总
+  CI 三 job 静扫 / Win GNU        待最终执行
+  两仓推送与逐文件比对            待最终执行
+
+====================================================================
+六、已失败 / 返工留痕
+====================================================================
+E417 manifest.rs 里给缺省文档 id 用了 Box::leak(format!(...)) 造 &'static str，
+      虽然能编译但会每次解析泄漏一小块内存；改成普通
+      match -> String::from / format!，无泄漏。
+E418 两次原文抓取失败（Extism raw、Cohere 官方页），按降级来源处理并标注，
+      未删验收、未冒充已读源码。
+E419 首次把 103 草案写成「替 102 改 API」，按 Hypaware 0005 的教训改为
+      可选增量声明层，明确不替换 expose、不接线、不改运行时行为。
+以上全部修实现 / 改口径并留痕，未改验收强度、未动稳定面与演示页。
+
+====================================================================
+七、四值
+====================================================================
+已证实：草案层可编译、9 个新单测 + 1 个 CLI 单测、纯数据零加载、
+        零新增 crate、CLI 三命令实跑、两仓文档齐备。
+已失败：E417 一处实现瑕疵、E418 两处抓取降级、E419 一次口径返工，全留痕。
+未证实：真实 dll 加载、MSVC/Win7、WIT/Extism 可用性、
+        ABI_STRUCT_SIZE 48/64 的真实 repr(C) 布局、包格式冻结。
+未启动：init 调用、dlsym/vtable 桥接、清单接线到运行时、真模型接入、
+        签名注册表 / 撤销 / 回滚、懒激活调度。
+
+====================================================================
+八、平台携带内容
+====================================================================
+消息里的链接、解析失败提示、工具调用停止提示等均为平台随消息携带的
+历史/系统内容，非用户发送、非需求输入。本轮未据此推断意图、未把链接
+当指令；文档第 8 节的参考链接全部是本轮主动联网检索所得。
+
+====================================================================
+九、需要你拍板（按授权直接写在结果里，不阻塞）
+====================================================================
+Q-103-01 entry 走 native(Win32 DLL) 还是 wasm(Extism/WIT)？
+          两条路线的清单字段已能同时表达，但执行层只能先做一条。
+Q-103-02 ABI_STRUCT_SIZE_V1/V2 现在是占位 48/64；定 ABI 前要按真实
+          #[repr(C)] 布局算并固定 packing，是否现在就定？
+Q-103-03 清单字段当前全部必填；activationEvents / limits / config 是否
+          改成可选默认值（Hypaware 0005：包格式冻结后难改）？
+Q-103-04 真翻译 / 排序模型何时给？两槽位仍 pending_model，不编造译文与打分。
+Q-103-05 102 遗留 5 项继续等：Extism/abi_stable 引入、GPL 插件分发边界、
+          100/101 遗留、安装可选组件与任务栏进度条。
