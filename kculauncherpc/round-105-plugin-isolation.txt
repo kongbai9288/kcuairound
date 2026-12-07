@@ -1,0 +1,168 @@
+round 105 · 插件独立进程 / 启动器唯一出口 / 登录防冒充（进程隔离主题）
+承接 104 同一工作段（与同编号 105-secure-route 并存，互不覆盖）
+主仓 kongbai9288/KCU-launcher-for-pc · 公仓 kongbai9288/kcuairound
+
+====================================================================
+一、用户本轮指令
+====================================================================
+「继续，还有就是我现在又在想把插件系统走一个另一个进程，这样看是有一个
+目的就是把整个系统全部断网，有插件打到我们的防火墙上，然后呢，有我们的
+启动器再来转发，返回由启动器返回，这样的话有个好处就是能直接防止插件
+连接到微软的登录窗口来冒充我们，而且还能防止插件自己偷偷的上传用户资料
+什么的，因为有防火墙机制以后呢用户的资料完全在用户手里」
+
+P1 插件独立进程 + 插件侧出站全断 + 启动器转发 + 启动器回传响应。
+P2 插件不能自绘/连接微软登录窗口冒充启动器。
+P3 插件不能偷偷上传用户资料；资料默认留在用户/启动器侧。
+
+按 102 起的澄清：消息里的链接、解析失败提示、工具调用停止提示等均为平台
+携带的历史/系统内容，非用户发送、非需求输入，本轮未据此推断意图。
+
+====================================================================
+二、工作区现状：同编号下已有另一份 105
+====================================================================
+开轮时主仓 HEAD 已是 52c1c88「feat(105): secure CLI gate, inner route,
+core protection, 271 API catalog」，主题是 271 条安全 API 目录 / 内路由 /
+安全 CLI 闸门 / 核心保护；公仓已有 secure-api-catalog.md 与
+round-105-secure-route.txt。与本轮「进程隔离 + 断网转发」不是同一件事。
+按历史不重写：不删、不重写、不改其行为；本轮文档用
+105-plugin-process-isolation.md / round-105-plugin-isolation.txt /
+plugin-net-gate-contract.md 命名，公仓 README 只追加一行。
+
+E424 最小修复：52c1c88 的 src/plugins/inner_route.rs 编译不过——
+  use ... api_catalog::{ catalog, ... }，但 api_catalog 无 catalog 函数；
+  第 330 / 534 行直接调 all_apis() 却未导入；
+  ApiTier 只在测试段用，非测试段 import 触发 unused warning。
+修法：catalog -> all_apis；主 import 去 ApiTier，测试段单独引入。
+业务行为、判定顺序、目录条目、守卫一条未改。修完 cargo check 零 warning。
+这是本轮唯一改动别人已提交代码的地方，如实留痕。
+
+====================================================================
+三、落地清单
+====================================================================
+主仓新增：
+  src/plugins/plugin_net_gate.rs      进程拓扑 / 出口策略 / 登录面 / 资料归属
+  scripts/plugin_net_gate_guard.py    CI 守卫（默认全拒 + 纯数据层 + 命名）
+  docs/decisions/105-plugin-process-isolation.md
+主仓改动：
+  src/plugins/mod.rs                  加模块声明 + re-export
+  src/plugins/cli.rs                  加 net-gate 命令组 + 1 单测
+  src/plugins/inner_route.rs          E424 三行最小修复
+  .github/workflows/ci.yml            挂守卫
+主仓零改动：
+  102 运行时、103 清单、104 登录锁、api::v1 四行 pub use、
+  LICENSE、Cargo.toml、Cargo.lock、vendor/、demos/*、UI 资源（零新增 crate）
+公仓新增：
+  kculauncherpc/plugin-net-gate-contract.md
+  kculauncherpc/round-105-plugin-isolation.txt
+  README.md 追加一行索引
+
+====================================================================
+四、调研（先查再定，沿用 103 方法论）
+====================================================================
+2 轮 web_search / 12 组 query。命中：
+  Chromium 多进程资源加载（browser 进程处理所有网络、IPC + request id 回传）
+  Chromium Process Trust Model（browser 持机密、renderer 无网络无子进程）
+  Chromium URLLoaderFactory（浏览器铸造受限能力，敏感字段浏览器填）
+  Electron 沙盒（renderer 只能经 IPC 委派）
+  Arcade ADR 0004「No in-process native plugins」+ Arcadia WASM 方案
+      （空 WASI context、无允许网络地址、网络经宿主代理校验 HTTPS/
+        域名白名单/响应大小/超时、权限声明 != 用户授予）
+  WFP per-process 出站阻断（IPv4 + IPv6，按可执行路径）
+  MSAL / Microsoft 标识平台（系统浏览器 + PKCE + loopback；内嵌 WebView
+      破坏 SSO 且有窃取账号风险，主流 IdP 会拦截）
+  104 登录页锁（KCU_LOGIN_DIGEST_V1 编译期锚点）
+WFP per-process 规则来自实操文档，标注为「实施参考」非本轮已执行。
+
+====================================================================
+五、设计与判定
+====================================================================
+拓扑：plugin_host(独立进程, egress DENY ALL) --本地 IPC-->
+      firewall_gateway(启动器侧) --> launcher_core(唯一出口) --> 上游
+      响应 kcu.plugin.net.response 只能由 launcher_core 构造并回传。
+
+submit() fail-closed 顺序：
+  origin_role != plugin_host        -> denied_forged_origin
+  intent 四类登录相关               -> denied_phishing_surface
+  scope == credential              -> denied_credential_scope（有同意也永拒）
+  非 none 且无 user_consent          -> denied_user_consent_missing
+  deny_all 或双批准缺一             -> denied_egress_blocked
+  target 不在 host_allowlist         -> denied_host_not_allowlisted
+  https_only 且非 https             -> denied_insecure_scheme
+  超限 / 能力未授 / 超窗口           -> denied_oversize /
+                                       denied_capability_missing /
+                                       denied_rate_limited
+  全过                              -> forwarded
+
+默认 KcuEgressPolicy：deny_all=true / https_only=true / host_allowlist=[] /
+owner_approved=false / user_approved=false / req<=1MiB / resp<=8MiB /
+rate=120。策略对象启动器独占，插件自报 grants 不生效。
+build_response 仅 Forwarded 可产出，origin 钉死 launcher_core、
+stripped=true、from_gateway=true；verify_response_origin 校验四项 + request_id。
+审计行只含 code / plugin / intent / scope / request_id，不含 target/正文/密钥。
+data_residency：holder=user_launcher / plugin_raw_access=false /
+egress=only_via_launcher / consent=per_item / credential=never。
+login_surface_policy：微软登录面、系统浏览器、loopback 监听器全
+launcher_only，引用 104 的 KCU_LOGIN_DIGEST_V1。
+
+明确未做（status 三个 false 是刻意真值）：
+  没起独立进程、没装 WFP 规则、没绑 IPC 端口、没做真实转发；
+  没接 WebView2 / 系统浏览器 / PKCE loopback 真实登录；
+  没改 102/103/104 行为、api::v1、LICENSE、Cargo、vendor、演示页。
+
+====================================================================
+六、CLI（102 的 20 条 + 103 的 3 条 + 104 的 1 组全保留）
+====================================================================
+  kcu_pluginctl net-gate status | policy | check '<json>' | login <intent>
+                        | fields | selftest | response '<json>'
+selftest 用 with_policy(...) 隔离实例演示 7 个分支，生产 gate 仍 deny_all。
+
+====================================================================
+七、验证
+====================================================================
+  cargo test --offline --lib       998 / 0（另一份 105 的 28 个 + 本轮 13 个）
+  cargo check --offline --lib      零 warning
+  单跑并发用例 3 次全 OK；全量 lib 连续 6 次 998/0
+  全量 cargo test / build / Win GNU / CLI 实跑 / 守卫汇总  见最终回复
+  CI 三静扫 / 两仓推送逐文件比对 / zip 复扫  见最终回复
+
+====================================================================
+八、已失败 / 返工留痕
+====================================================================
+E423 首跑 host_allowlist_scheme_and_capability_are_enforced 夹具把
+      「http: 且不在白名单」预期成 denied_insecure_scheme，实现按白名单优先
+      正确返回 denied_host_not_allowlisted。按 00:9.2：实现零改动、
+      改夹具预期、新增一条 insecure_scheme_is_denied_when_host_is_allowlisted
+      独立用例，断言强度不降反升，复跑全绿。
+E424 见第二节，既有 105 提交编译错误最小修复。
+E425 全量 lib 复跑 1 次 core::cache::tests::single_flight_loads_once_for_
+      concurrent_waiters 偶发 FAILED，与 091 轮 E374 同形态：单跑 3 次全 OK，
+      随后全量连续 6 次 998/0；实现与测试零改动，按既有口径登记，不包装成已修。
+E426 守卫首版把模块级注释里的 WFP / MSAL 调研字样当成真实调用，FAIL；
+      改为只扫代码行（去掉 // 开头行），未改实现、未降验收。
+以上全部留痕，未改验收强度、未动稳定面与演示页。
+
+====================================================================
+九、四值
+====================================================================
+已证实：默认全拒、四类登录冒充全拒、credential 永拒、伪造来源/伪造响应全拒、
+        白名单/scheme/限额/速率/能力生效、启动器独占响应构造、code-only 审计、
+        kcu 命名保留、零新增 crate、CLI 实跑。
+已失败：E423/E424/E425/E426 全留痕，未降验收；未猜 Q-105 为定论。
+未证实：真实进程隔离效果、WFP 在 Win7/10/11 的实际拦截、named pipe/UDS 实现、
+        WebView2/系统浏览器接线、用户同意 UI。
+未启动：起进程、装防火墙、绑 IPC、真实转发、PKCE loopback 登录执行、
+        密钥轮换、崩溃隔离。
+
+====================================================================
+十、需要你拍板（按授权直接写在结果里，不阻塞）
+====================================================================
+Q-105-01 每插件一进程 / 全部共用一个 host / WASM 组件内隔离？
+Q-105-02 IPC 通道：named pipe（Win）+ UDS（mac/Linux）？
+Q-105-03 断网实现：WFP per-process 出站规则（需高完整性）还是运行时
+          不提供 socket 能力 + 系统防火墙脚本？
+Q-105-04 是否现在接系统浏览器 + PKCE + loopback 真实登录钩子？与 104
+          登录页锁怎么串。
+Q-105-05 用户同意粒度：逐次弹窗还是按插件一次性授权 + 可撤销？
+102/103/104 遗留项继续等：真模型、Extism/abi_stable、GPL 边界、
+entry native/wasm、包格式冻结、登录页真实载体与加载钩子。
