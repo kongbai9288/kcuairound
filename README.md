@@ -14,3 +14,4 @@ KCU Launcher PC 的文档、演示与进度脚本仓。程序源码、构建配�
 `kculauncherpc/plugin-api-contract.md` 为插件统一 API 开发者契约；`kculauncherpc/round-101-plugin-api-and-license.txt` 为 101 轮交付记录。
 `kculauncherpc/plugin-runtime-contract.md` 为插件运行时开发者契约；`kculauncherpc/round-102-plugin-runtime.txt` 为 102 轮交付记录。
 `kculauncherpc/plugin-api-design-references.md` 为插件 API 设计参考与 103 草案契约；`kculauncherpc/round-103-api-reference.txt` 为 103 轮交付记录。
+`kculauncherpc/login-page-lock-contract.md` 为登录页替换锁定契约；`kculauncherpc/round-104-login-lock.txt` 为 104 轮交付记录。

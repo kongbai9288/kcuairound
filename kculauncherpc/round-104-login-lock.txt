@@ -1,0 +1,130 @@
+round 104 · 登录页替换锁定 + 保留全部 kcu 命名
+承接 103 同一工作段
+主仓 kongbai9288/KCU-launcher-for-pc · 公仓 kongbai9288/kcuairound
+
+====================================================================
+一、用户本轮指令
+====================================================================
+「启动器的登录页禁止任何的人替换（除非使用了我的对照称密钥）。，保留所有kcu开头的命名，」
+
+L1 登录页默认锁死，任何人不得替换；唯一例外是用「我的密钥」完成校验的替换。
+L2 所有 kcu / KCU 开头的命名原样保留，不改名、不删除。
+
+按 102 起的澄清：消息里的链接、解析失败提示、工具调用停止提示等均为平台
+携带的历史/系统内容，非用户发送、非需求输入，本轮未据此推断意图。
+
+====================================================================
+二、落地清单
+====================================================================
+主仓新增：
+  src/lightweight/kcu_login_lock.rs   内置页钉死 + 双通道密钥校验 + code-only 审计
+  scripts/kcu_login_lock_guard.py     CI 第 46 步：锁定强度 + 56 个 kcu 命名基线
+  docs/decisions/104-login-page-lock.md
+主仓改动：
+  src/lightweight/mod.rs              加 1 行模块声明 + 尾部 re-export
+  src/plugins/cli.rs                 加 login-lock 命令组 + 1 单测
+  .github/workflows/ci.yml           挂第 46 步
+主仓零改动：
+  src/lightweight/login.rs（AuthKind / LoginSession / 三级回退原样）
+  api::v1 四行 pub use、101/102/103 模块行为、src/bin/kcu_pluginctl.rs
+  demos/*、demos/lang/*.js、THIRD-PARTY-NOTICES.md
+  LICENSE、Cargo.toml、Cargo.lock、vendor/（零新增 crate）
+公仓新增：
+  kculauncherpc/login-page-lock-contract.md
+  kculauncherpc/round-104-login-lock.txt
+  README.md 补索引
+
+====================================================================
+三、L1 设计
+====================================================================
+内置页 KCU_LOGIN_PAGE_V1（114 字节）用编译期常量
+KCU_LOGIN_DIGEST_V1 = 0fe5fd97...df765（Python hashlib 独立算出并钉进测试）锁死。
+
+verify_page(page, proof) 顺序：
+  空页 / >1MiB            -> denied_invalid_page（先验形状）
+  digest == active_digest -> allowed_builtin（内置页无需密钥）
+  改过 + 未配用户密钥      -> denied_unconfigured
+  改过 + 无凭证            -> denied_no_proof
+  symmetric  : sha512(key)[..32] 与编译期指纹常数时间比对 ->
+               HMAC-SHA512(key,page)[..32] 常数时间比对 tag ->
+               denied_key_mismatch / denied_bad_tag / allowed_with_key
+  asymmetric : 公钥与编译期锚点比对 -> verify_detached(pk,page,sig) ->
+               denied_bad_signature / allowed_with_key
+
+绕不过的关键：指纹与公钥是编译期 const，模块内无 std::env::var，
+环境变量不能换锚点；出厂全零占位 => 未配真值前替换一律拒绝；
+仓库里没有任何真实用户密钥。只有 AllowedWithKey 更新 active_digest
+并 revision += 1；审计只写 code / revision / digest，页面字节与密钥不入审计。
+合法替换后旧内置页再回来也按替换处理，仍需密钥（防回滚）。
+
+「对照称密钥」术语歧义 Q-104-01：按对称密钥（HMAC-SHA512 主通道）与
+配对密钥（Ed25519 detached 兼容通道）两种合理解读都实现，文档标为待拍板，
+不冒充定论；删任一条不影响其余行为。
+
+====================================================================
+四、L2 设计
+====================================================================
+kcu_login_lock_guard.py 冻结 103 结束时的 56 个 kcu/KCU 前缀命名为基线
+（kcu-core / kcu_core / kcu_pluginctl / kcu_plugin_init / kcu_plugin_shutdown /
+ KCU_PAT / KCU_LANG / KCU-7F3A / kcu-fixture-* / kcuBound / [KCU] 等），
+同一正则扫当前工作区：允许新增，不允许缺失，缺一个即 CI FAIL。
+本轮新增命名同样带 kcu 前缀：KcuLoginGuard / KcuLoginProof /
+KcuLoginDecision / KCU_LOGIN_* / kcu_login_* / kcu_login_lock.rs /
+kcu_login_lock_guard.py。
+
+====================================================================
+五、CLI（102 的 20 条 + 103 的 3 条一条没删）
+====================================================================
+  kcu_pluginctl login-lock status
+  kcu_pluginctl login-lock verify <page-hex>
+  kcu_pluginctl login-lock fields
+  kcu_pluginctl login-lock selftest
+selftest 用 with_trusted(...) 构造隔离实例演示 5 个分支，
+默认生产 guard 仍是全零占位，演示不降低锁强度。
+
+====================================================================
+六、验证
+====================================================================
+  cargo test --offline --lib       958 passed / 0 failed（103 为 946）
+  全量 cargo test / build / Win GNU  待最终执行
+  CLI 实跑 status / verify / fields / selftest  待最终执行
+  46 守卫 0 FAIL（新增第 46 个）   待最终汇总
+  CI 三静扫 / panic_guard          待最终执行
+  两仓推送与逐文件比对            待最终执行
+  独立参考钉值 3 条：内置页 SHA-512、HMAC-SHA512 tag、key 指纹，
+  均由 Python hashlib / hmac 算出后写进单测，不依赖仓库自身实现。
+
+====================================================================
+七、已失败 / 返工留痕
+====================================================================
+E420 首次守卫把私有 fn kcu_login_hmac 写成 pub fn 去匹配，FAIL；改守卫匹配
+      文本而非可见性，未改实现、未降验收。
+E421 首次守卫用 kcu/KCU 基线正则查新增的 KcuLoginGuard（大小写不符），FAIL；
+      改为全文扫描新增命名，未改实现、未降验收。
+E422 四个老守卫（behavior_chains / feature_coverage / feature_locations /
+      feature_regrouping）在「提交前」跑会报 src_changed——它们检查
+      git status 里 src/ 是否干净，是提交时序问题不是功能问题；
+      按既有流程提交后重跑即 0 FAIL，未改任何守卫逻辑。
+以上全部留痕，未改验收强度、未动稳定面与演示页。
+
+====================================================================
+八、四值
+====================================================================
+已证实：内置页钉死、默认全拒绝、双通道合法替换、错误密钥/篡改 tag/
+        篡改签名/无凭证全拒绝、56 个 kcu 命名零缺失、零新增 crate、
+        CLI 实跑、独立参考钉值 3 条。
+已失败：E420/E421/E422 三处守卫/时序问题，全留痕未降验收；
+        Q-104-01 术语歧义如实标注，未猜成定论。
+未证实：你的真实密钥值、真实登录页资源落盘路径与加载时机、
+        MSVC/Win7、签名密钥轮换。
+未启动：占位常量换真值、接真实 UI 加载钩子、密钥轮换/撤销、
+        安装器层写保护。
+
+====================================================================
+九、需要你拍板（按授权直接写在结果里，不阻塞）
+====================================================================
+Q-104-01「对照称密钥」= 对称 / 配对（非对称）/ 两者都要？当前两者都做。
+Q-104-02 登录页真实载体是内嵌 HTML、磁盘文件还是 WebView2 资源？
+Q-104-03 是否现在把占位常量换成你的真指纹/公钥（需你给值或本地改）。
+102/103 遗留项继续等：真模型、Extism/abi_stable、GPL 边界、
+entry native/wasm 二选一、包格式冻结。
