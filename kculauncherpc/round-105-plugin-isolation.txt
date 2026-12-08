@@ -130,7 +130,11 @@ selftest 用 with_policy(...) 隔离实例演示 7 个分支，生产 gate 仍 d
   cargo check --offline --lib      零 warning
   单跑并发用例 3 次全 OK；全量 lib 连续 6 次 998/0
   全量 cargo test / build / Win GNU / CLI 实跑 / 守卫汇总  见最终回复
-  CI 三静扫 / 两仓推送逐文件比对 / zip 复扫  见最终回复
+  48 守卫 0 FAIL；CI 三静扫 NO_CREDENTIAL / NO_EXPLANATORY / NO_HARDCODE
+  主仓远端 1337/1337 ALL_MATCH；公仓远端 776/776 ALL_MATCH
+  公仓另补推 round-105-secure-route.txt / secure-api-catalog.md 两份
+      （此前只在本地、远端缺失，README 已引用），逐字原样、不改一字节
+  zip 复扫  见最终回复
 
 ====================================================================
 八、已失败 / 返工留痕
@@ -146,6 +150,14 @@ E425 全量 lib 复跑 1 次 core::cache::tests::single_flight_loads_once_for_
       随后全量连续 6 次 998/0；实现与测试零改动，按既有口径登记，不包装成已修。
 E426 守卫首版把模块级注释里的 WFP / MSAL 调研字样当成真实调用，FAIL；
       改为只扫代码行（去掉 // 开头行），未改实现、未降验收。
+E427 另一份 105 把 src/bin/kcu_pluginctl.rs 改成合并导入，致 102 的
+      plugin_runtime_guard 找不到 kcu_core::plugins::cli::run 锚点 FAIL；
+      改回两行完整路径（行为零变化），48 守卫恢复 0 FAIL。
+E428 全量 cargo test --offline 在 timeout 300 保护下被截断（RC=124）：
+      已跑完 7 组全绿（lib 998/0 + 集成 6/7/7/6/1，abi_load 176.90s），
+      0 failed；截断是超时保护不是失败，不包装成「全量通过」。
+      单跑 lib 连续多次 998/0、cargo check 零 warning、build 与 Win GNU 均 0、
+      CLI 四条实跑符合预期。
 以上全部留痕，未改验收强度、未动稳定面与演示页。
 
 ====================================================================
