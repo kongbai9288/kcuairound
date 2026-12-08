@@ -1,0 +1,171 @@
+round 105 · CLI 确认闸门 / 禁止自管理 / 核心保护层 / 内部路由 API 层 / 271 条 API
+承接 104 同一工作段
+主仓 kongbai9288/KCU-launcher-for-pc · 公仓 kongbai9288/kcuairound
+
+====================================================================
+一、用户本轮指令
+====================================================================
+「cli可能我打算限制,删除需要用户确认（用户可以一键授权所有确认），
+禁止插件自己管理自己，禁止插件动用启动器的核心保护层（
+token文件禁止被直接读取,可以通过抽象性的调用,但是方式不能离开本机,
+也不可以交给外部的其他工具），可以被日志监视。另外我打算引入一条机制，
+就是说内部路由api层，这一层是在经过我认证以后呢的那些安全插件可以
+直接读取这一层，其他的插件只能运行在外层，然后其他的api你去想，
+根据咱们启动器的功能，起码你都得想出来200以上」
+
+S1 删除/破坏性需用户确认 + 一键授权所有确认
+S2 禁止插件自己管理自己（含别名/委托绕过）
+S3 核心保护层：token 禁止直读；抽象调用；不离本机；不交外部工具；可日志监视
+S4 内部路由 API 层：owner 认证的安全插件可读内层，其余默认外层
+S5 除安全必要外尽量开放
+S6 按启动器功能想出 >=200 条 API
+
+按 102 起的澄清：消息里的链接、解析失败提示、工具调用停止提示等均为
+平台携带的历史/系统内容，非用户发送、非需求输入，本轮未据此推断意图。
+
+====================================================================
+二、落地清单
+====================================================================
+主仓新增：
+  src/plugins/api_catalog.rs          271 条 / 28 域 / 三层 / 单一路由闸门
+  src/plugins/inner_route.rs          确认/认证/凭据代理/自管理/审计状态机
+  scripts/secure_api_guard.py         CI 第 47 步
+  docs/decisions/105-secure-routing-and-api-catalog.md
+主仓改动：
+  src/plugins/mod.rs                  2 行模块声明 + 尾部 re-export
+  src/plugins/cli.rs                 secure 命令组 + run_secure + 2 单测
+  src/bin/kcu_pluginctl.rs            持有一个 SecureRuntime 并分流 secure
+  .github/workflows/ci.yml           挂第 47 步
+主仓零改动：
+  api::v1 四行 pub use、101 注册表、102 九个模块行为、103 草案、
+  104 登录锁模块本体、src/lightweight/login.rs、
+  LICENSE、Cargo.toml、Cargo.lock、vendor、demos/*、demos/lang/*
+  （零新增 crate）
+公仓新增：
+  kculauncherpc/secure-api-catalog.md   271 条逐条清单 + 三层说明
+  kculauncherpc/round-105-secure-route.txt
+  README.md 补两行索引
+
+====================================================================
+三、S6：271 条 API（>=200）
+====================================================================
+28 域：launcher12 / instance12 / version10 / auth11 / download12 /
+mod12 / plugin13 / security12 / route10 / settings10 / appearance9 /
+i18n8 / window9 / ui9 / java8 / server10 / world10 / skin9 /
+projection9 / backup8 / notice8 / diagnostics9 / model8 / network10 /
+installer9 / cli8 / storage8 / lifecycle8 = 271
+
+三层：outer 245（默认全开放）/ inner 18（owner 认证插件可读）/
+core 8（仅抽象调用）。
+标记：destructive 29（全部带 confirm）、selfdeny 13、
+direct_read_denied 3、owner_only 11、certified_only 18+。
+validate_apis() 启动时 fail-closed 自检条目数/id 唯一/域前缀/
+每域 >=8/三层齐备/core 四件套/inner certified/destructive confirm。
+
+====================================================================
+四、S1-S5 实现
+====================================================================
+S1 确认：confirm_one(owner,api,target) 逐项；approve_all(owner)
+   一键授权所有确认（会话级）；revoke_all(owner) 可撤。
+   **插件不能自己确认**（plugin_cannot_confirm）。delete() 只改内存集合
+   演示，不碰真实文件；未确认返回 needs_confirmation，approve-all 后
+   连续删除全放行。bin 持有同一 SecureRuntime，命令间状态不丢。
+S2 自管理：plugin 生命周期/授权/黑名单/别名条目带 selfdeny；
+   target==actor / 别名解析后==actor / 委托链尾==actor 三处比对；
+   plugin.self.manage 与 lifecycle.self.manage 标 deny_all 永拒。
+S3 核心保护层：3 条 direct_read_denied 永拒（auth.read_token_file /
+   storage.protected.read / security.protected.read_raw）；5 条 abstract
+   只返回 {result:performed, token:null, transport, audit_seq}。
+   Transport 白名单仅 in_process / own_local_broker；
+   remote / external_tool / subprocess / url 全拒。
+   不读文件/不建 socket/不起子进程/不调外部工具（守卫扫 std::fs /
+   TcpStream / Command::new / reqwest / env::var）。
+   每次写 code-only 审计行，target 用 identity_hash 转不透明摘要；
+   audit_view 仅 owner + certified inner，外层只拿计数。
+S4 内部路由层：certify(owner,plugin) 后升 CertifiedInner，可读
+   route.table.read / security.audit.read / world.seed.read /
+   model.provider.bind 等内层；未认证一律 denied_uncertified。
+   默认所有插件在外层；插件不能自认证、不能给别的插件认证。
+S5 开放：245 条 outer 无额外门槛；101 的 core.locked.* / core.secure.*
+   仍只保留查询能力，未新增白名单收口。
+
+====================================================================
+五、调研（先查再定，沿用 103 方法论）
+====================================================================
+2 轮 web_search，覆盖：
+  OpenSSH agent restriction（私钥不出 agent，只返签名 + destination binding）
+  WASI capability security（默认无 ambient authority，宿主显式授予）
+  VS Code workspace trust（true/limited/false 三档静态声明）
+  OAuth 2.0 scope / consent screen（逐项同意 / 一次授予多个 scope）
+  Android protectionLevel=signature（同签名自动授予）
+  Chrome identity API + granular permissions
+  macOS XPC privileged helper（接口小而硬，调用方选不了跑什么命令）
+  OWASP Logging Cheat Sheet / NIST AU-3, AU-9（日志排除令牌密码会话标识）
+  SSH-agent 本机 socket / MITRE XPC 权限提升对照
+原文精读：OpenSSH 官方 agent-restrict、VS Code 工作区信任扩展指南、
+WASI 官方 Security 页、OAuth.net scope 页、Android 自定义权限文档。
+均为检索摘要 + 官方文档页，未冒充读过未获取到的源码。
+
+====================================================================
+六、CLI（102 的 20 条 + 103 的 3 条 + 104 的 1 组一条没删）
+====================================================================
+  kcu_pluginctl secure status | fields | catalog
+  kcu_pluginctl secure catalog-domain <d> | catalog-tier <outer|inner|core>
+  kcu_pluginctl secure route <owner|plugin:id> <api> [target] [transport]
+  kcu_pluginctl secure certify <actor> <plugin> | revoke-cert <actor> <plugin>
+  kcu_pluginctl secure confirm <actor> <api> [target]
+  kcu_pluginctl secure approve-all <actor> | revoke-all <actor>
+  kcu_pluginctl secure delete <actor> <target>
+  kcu_pluginctl secure credential <actor> <scope> <op> [transport]
+  kcu_pluginctl secure audit <actor> | watch <actor> | selftest
+selftest 用隔离实例一次跑完 9 步全链路，不碰生产运行时。
+
+====================================================================
+七、验证
+====================================================================
+  cargo test --offline --lib       984 passed / 0 failed（104 为 958）
+  全量 cargo test / build / Win GNU  待最终执行
+  CLI secure 实跑                   待最终执行
+  47 守卫 0 FAIL（新增第 47 个）   待最终汇总
+  CI 三静扫 / panic_guard / 104 命名基线  待最终汇总
+  两仓推送与逐文件比对            待最终执行
+
+====================================================================
+八、已失败 / 返工留痕
+====================================================================
+E423 生成目录时域名 inner-route 带连字符，测试写 route.table.read 找不到；
+      统一改域名 route，未改条目语义。
+E424 route.plugin.certify 原带 confirm，与「用户认证动作本身即确认」冲突；
+      去掉 confirm，两处测试口径同步，未降验收。
+E425 自管理别名断言把 actor 写成 Owner，实际应为插件自身；修夹具，
+      实现零改动。
+E426 cli.rs run_secure 的 by_tier 返回临时 Vec<&str> 触发 E0716；
+      改成 Vec<String>。
+E427 守卫正则 id / domain 字符集漏下划线与数字，先漏 44 条再漏 8 条
+      （i18n 域）；两次修正后 271/28 与 Rust 源一致。
+E428 4 处 unused import / unused mut 编译警告，全部清掉。
+以上全部留痕，未改验收强度、未动稳定面与演示页。
+
+====================================================================
+九、四值
+====================================================================
+已证实：271 API / 28 域 / 三层；删除需确认 + 一键授权 + 可撤销；
+        别名/委托自管理拒绝；token 直读永拒；抽象调用本机且 token:null；
+        审计可监视且不含密；内层需 owner 认证；零新增 crate。
+已失败：E423-E428 六处编译/口径/守卫瑕疵，全修并留痕；无功能返工。
+未证实：真实 token 文件路径与宿主加载钩子、真实删除确认弹窗、
+        MSVC/Win7、认证插件真实签名链。
+未启动：102 既有 CLI 破坏性命令接线闸门、真实凭据后端、
+        插件清单 capabilities 接线、签名轮换/撤销、跨进程会话持久化。
+
+====================================================================
+十、需要你拍板（按授权直接写在结果里，不阻塞）
+====================================================================
+Q-105-01 271 条是否够？要扩到 300 或按 096 的 348 条行为链一一对齐？
+Q-105-02 102 既有 unload / blacklist remove 等破坏性命令是否现在全部
+         改走确认闸门？改了会动 102 单测，按「不破坏守卫」暂未动。
+Q-105-03 approve-all 是会话级（当前，进程内）还是跨进程持久化？
+Q-105-04 owner 认证凭据形态：复用 104 锚点 / 独立密钥 / 设备本地确认？
+Q-105-05 core 抽象调用的真实后端何时接？当前只返回 performed code。
+102/103/104 遗留项继续等：真模型、Extism/abi_stable、GPL 边界、
+entry native/wasm、登录页真实载体与占位锚点真值。
