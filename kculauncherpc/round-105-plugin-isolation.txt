@@ -25,6 +25,12 @@ P3 插件不能偷偷上传用户资料；资料默认留在用户/启动器侧�
 core protection, 271 API catalog」，主题是 271 条安全 API 目录 / 内路由 /
 安全 CLI 闸门 / 核心保护；公仓已有 secure-api-catalog.md 与
 round-105-secure-route.txt。与本轮「进程隔离 + 断网转发」不是同一件事。
+
+用户本轮后续口头澄清：「干，还有平台有吞对话，另一个那个就是之前被吞掉的。」
+即上一份 105 是此前被平台吞掉的对话里已下过的指令与交付，不是凭空出现。
+这句是用户真实输入，按原话采纳，不推测被吞对话的具体内容；消息里附带的
+user_doc 链接 / 解析失败提示属平台携带物，与这句澄清分开处理。
+
 按历史不重写：不删、不重写、不改其行为；本轮文档用
 105-plugin-process-isolation.md / round-105-plugin-isolation.txt /
 plugin-net-gate-contract.md 命名，公仓 README 只追加一行。
